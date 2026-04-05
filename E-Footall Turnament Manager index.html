@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>E-Football UCL 2026</title>
+
+  <style>
+    body {
+      font-family: Arial;
+      background: linear-gradient(135deg, #0a0f2c, #1a237e);
+      color: white;
+    }
+
+    h1 { text-align:center; color:#00e5ff; }
+
+    .nav { text-align:center; margin:15px; }
+    .nav button {
+      padding:10px;
+      margin:5px;
+      background:#0d47a1;
+      color:white;
+      border:none;
+      border-radius:5px;
+      cursor:pointer;
+    }
+
+    .container { width:90%; margin:auto; }
+
+    .box {
+      background:rgba(0,0,0,0.4);
+      padding:15px;
+      margin:10px 0;
+      border-radius:10px;
+    }
+
+    .matches-grid {
+      display:grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap:15px;
+    }
+
+    .match-card {
+      background:#f5f7fb;
+      color:#000;
+      border-radius:12px;
+      padding:15px;
+      height:190px;
+      display:flex;
+      flex-direction:column;
+      justify-content:space-between;
+    }
+
+    .teams { text-align:center; font-weight:bold; }
+
+    .score-input {
+      display:flex;
+      justify-content:center;
+      gap:5px;
+    }
+
+    .score-input input {
+      width:40px;
+      text-align:center;
+    }
+
+    .btn {
+      border:none;
+      padding:5px;
+      border-radius:5px;
+      cursor:pointer;
+      margin-top:5px;
+    }
+
+    .save { background:#2962ff; color:white; }
+    .delete { background:red; color:white; }
+
+    table {
+      width:100%;
+      border-collapse:collapse;
+    }
+
+    th, td {
+      border:1px solid #444;
+      padding:8px;
+      text-align:center;
+    }
+
+    .page { display:none; }
+    .active { display:block; }
+  </style>
+</head>
+
+<body>
+
+<h1>⚽ E-Football UCL 2026</h1>
+
+<div class="nav">
+  <button onclick="showPage('matchPage')">Fixtures</button>
+  <button onclick="showPage('tablePage')">Points Table</button>
+</div>
+
+<div class="container">
+
+<!-- MATCH PAGE -->
+<div id="matchPage" class="page active">
+
+  <div class="box">
+    <input id="team1" placeholder="Team A">
+    <input id="team2" placeholder="Team B">
+    <button onclick="addMatch()">Add Match</button>
+  </div>
+
+  <div class="box">
+    <div class="matches-grid" id="matches"></div>
+  </div>
+
+</div>
+
+<!-- TABLE PAGE -->
+<div id="tablePage" class="page">
+
+  <div class="box">
+    <textarea id="teamNames" placeholder="Team names"></textarea>
+    <button onclick="addTeams()">Add Teams</button>
+  </div>
+
+  <div class="box">
+    <table id="table"></table>
+  </div>
+
+</div>
+
+</div>
+
+<script>
+let teams = JSON.parse(localStorage.getItem("teams")) || [];
+let matches = JSON.parse(localStorage.getItem("matches")) || [];
+
+function showPage(id){
+  document.querySelectorAll(".page").forEach(p=>p.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+}
+
+function saveData(){
+  localStorage.setItem("teams", JSON.stringify(teams));
+  localStorage.setItem("matches", JSON.stringify(matches));
+}
+
+// ADD TEAM
+function addTeams(){
+  let names = document.getElementById("teamNames").value
+    .split(/[\n,]+/)
+    .map(n=>n.trim())
+    .filter(n=>n);
+
+  names.forEach(name=>{
+    if(!teams.some(t=>t.name===name)){
+      teams.push({name,P:0,W:0,D:0,L:0,GF:0,GA:0,GD:0,Pts:0});
+    }
+  });
+
+  saveData();
+  updateTable();
+}
+
+// ADD MATCH
+function addMatch(){
+  let t1 = team1.value.trim();
+  let t2 = team2.value.trim();
+
+  if(!t1 || !t2 || t1===t2) return alert("Invalid");
+
+  matches.push({t1,t2,s1:null,s2:null});
+  saveData();
+  renderMatches();
+}
+
+// DELETE MATCH
+function deleteMatch(i){
+  matches.splice(i,1);
+  recalculateTable();
+  saveData();
+  renderMatches();
+}
+
+// SAVE / UPDATE SCORE
+function saveScore(i){
+  let s1 = parseInt(document.getElementById(`s1-${i}`).value);
+  let s2 = parseInt(document.getElementById(`s2-${i}`).value);
+
+  if(isNaN(s1) || isNaN(s2)){
+    alert("Score dao");
+    return;
+  }
+
+  matches[i].s1 = s1;
+  matches[i].s2 = s2;
+
+  // 🔥 FULL RECALCULATION
+  recalculateTable();
+
+  saveData();
+
+  // 🔥 IMPORTANT (LIVE UPDATE)
+  updateTable();
+  renderMatches();
+}
+
+// 🔥 FULL RECALCULATION (IMPORTANT)
+function recalculateTable(){
+  teams.forEach(t=>{
+    t.P=t.W=t.D=t.L=t.GF=t.GA=t.GD=t.Pts=0;
+  });
+
+  matches.forEach(m=>{
+    if(m.s1==null || m.s2==null) return;
+
+    let t1 = teams.find(t=>t.name===m.t1);
+    let t2 = teams.find(t=>t.name===m.t2);
+
+    if(!t1 || !t2) return;
+
+    t1.P++; t2.P++;
+    t1.GF+=m.s1; t1.GA+=m.s2;
+    t2.GF+=m.s2; t2.GA+=m.s1;
+
+    if(m.s1>m.s2){ t1.W++; t1.Pts+=3; t2.L++; }
+    else if(m.s2>m.s1){ t2.W++; t2.Pts+=3; t1.L++; }
+    else { t1.D++; t2.D++; t1.Pts++; t2.Pts++; }
+  });
+
+  teams.forEach(t=>t.GD=t.GF-t.GA);
+}
+
+// RENDER MATCH
+function renderMatches(){
+  let div = document.getElementById("matches");
+  div.innerHTML="";
+
+  matches.forEach((m,i)=>{
+    div.innerHTML += `
+      <div class="match-card">
+        <div class="teams">${m.t1}<br>vs<br>${m.t2}</div>
+
+        <div class="score-input">
+          <input id="s1-${i}" type="number" value="${m.s1 ?? ''}">
+          -
+          <input id="s2-${i}" type="number" value="${m.s2 ?? ''}">
+        </div>
+
+        <button class="btn save" onclick="saveScore(${i})">Save</button>
+        <button class="btn delete" onclick="deleteMatch(${i})">Delete</button>
+      </div>
+    `;
+  });
+}
+
+// TABLE
+function updateTable(){
+  let table = document.getElementById("table");
+
+  teams.sort((a,b)=>
+    b.Pts-a.Pts ||
+    b.GD-a.GD ||
+    b.GF-a.GF
+  );
+
+  table.innerHTML=`
+  <tr>
+  <th>#</th><th>Team</th><th>P</th><th>W</th><th>D</th><th>L</th>
+  <th>GF</th><th>GA</th><th>GD</th><th>Pts</th>
+  </tr>`;
+
+  teams.forEach((t,i)=>{
+    table.innerHTML+=`
+    <tr>
+    <td>${i+1}</td><td>${t.name}</td><td>${t.P}</td>
+    <td>${t.W}</td><td>${t.D}</td><td>${t.L}</td>
+    <td>${t.GF}</td><td>${t.GA}</td><td>${t.GD}</td><td>${t.Pts}</td>
+    </tr>`;
+  });
+}
+
+// LOAD
+renderMatches();
+updateTable();
+</script>
+
+</body>
+</html>
